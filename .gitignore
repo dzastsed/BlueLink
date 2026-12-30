@@ -1,0 +1,21 @@
+# --- never publish: personal artwork (Sony manual illustration), debug keystore ---
+local/
+*.keystore
+*.jks
+# --- Sony manuals are copyrighted ---
+*.pdf
+# --- old files kept by the tidy-up ---
+_old/
+# --- build output (upload binaries to a GitHub Release instead) ---
+release/
+dist/
+.build/
+build/
+android/build/
+*.spec
+*.idsig
+__pycache__/
+*.pyc
+# --- user data ---
+captures/
+settings.json

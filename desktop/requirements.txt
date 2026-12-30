@@ -1,0 +1,16 @@
+# Runtime (Windows 10/11, Python 3.9+)
+pillow>=10
+winrt-runtime>=2.0
+winrt-Windows.Foundation>=2.0
+winrt-Windows.Foundation.Collections>=2.0
+winrt-Windows.Devices.Bluetooth>=2.0
+winrt-Windows.Devices.Bluetooth.Rfcomm>=2.0
+winrt-Windows.Devices.Enumeration>=2.0
+winrt-Windows.Storage.Streams>=2.0
+
+# Optional: bundled ffmpeg for MP4 stitching (GPL build - see docs/GITHUB_PUBLISHING.md).
+# Without it, install ffmpeg yourself and put it on PATH.
+# imageio-ffmpeg>=0.5
+
+# Build only
+# pyinstaller>=6
