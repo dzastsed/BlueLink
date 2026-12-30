@@ -1,4 +1,4 @@
-# Bluetooth Remote Camera for Sony DCR-PC300 (unofficial)
+# Bluetooth Remote Camera for Sony DCR-PC300 
 
 Live view, filming and photos from a Sony **DCR-PC300** Handycam over **Bluetooth**, on **Windows** and **Android**.
 
