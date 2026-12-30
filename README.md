@@ -35,7 +35,7 @@ Android app, live view from the camcorder (the picture is the camcorder's own vi
 pan/tilt - the camcorder supports them but the commands are unknown (see the protocol notes).
 
 ## Quick start
-1. On the camcorder: Menu > **Remote camera** (it shows "standby"). Pair it with your PC/phone first (passkey usually `0000`).
+1. On the camcorder: Menu > **Remote camera** (it shows "standby"). Pair it with your PC/phone first (when phone/PC asks for passkey, enter 0000, and then camera will ask for passkey, enter the same 0000 again).
 2. **Windows:** run `DCR-PC300-Remote.exe` from the Releases page, choose the camcorder, **Connect**.
    MP4 stitching needs [ffmpeg](https://ffmpeg.org/) on your `PATH` (without it, frames are kept and you get a message).
 3. **Android:** install `DCR-Remote.apk` (allow installs from unknown sources), choose the camcorder, **Connect**.
