@@ -19,3 +19,25 @@ __pycache__/
 # --- user data ---
 captures/
 settings.json
+# --- firmware / device dumps (copyrighted, never publish) ---
+*.bin
+*.rom
+*.img
+# --- Sony device dumps and app binaries ---
+tg50/
+# --- Sony CD/ISO contents and extracted CLIE apps (copyrighted, never publish) ---
+*.iso
+nz90/
+nz90-jp/
+nx60-nx70/
+nx73-73v-80-80v/
+TH55*/
+# --- private research scripts and notes (some can hang the camcorder; Sony firmware analysis) ---
+desktop/probe.py
+desktop/probe2.py
+desktop/sweep.py
+desktop/pansweep.py
+desktop/panmeasure.py
+desktop/filmstrip.py
+docs/CLIE_ROM_NOTES.md
+tools/prc_unpack.py

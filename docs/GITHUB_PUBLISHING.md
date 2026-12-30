@@ -23,20 +23,20 @@ That gap is a good reason to publish; the unknown pan/tilt/zoom/tape commands ar
 ## 3. Licence decisions
 - Own code: MIT is set in `LICENSE` (put your name in it) - Apache-2.0 is the alternative if you want an explicit patent grant.
 - **ffmpeg:** the ffmpeg that `imageio-ffmpeg` bundles is a **GPLv3** build. The *personal* exe contains it; the *public* exe does
-  not (`DCR_PUBLIC=1`). Upload only the public builds, or accept GPL obligations. See `NOTICE.md`.
+  not (`BLUELINK_PUBLIC=1`). Upload only the public builds, or accept GPL obligations. See `NOTICE.md`.
 - PyInstaller: GPL with a bootloader exception that allows distributing built exes under any licence (check current text).
 
 ## 4. Trademarks and wording
 Naming a product you interoperate with is generally fine as *nominative use* if you use only what's needed to identify it,
 don't imply endorsement and say it's unofficial (see e.g. <https://opensource.fb.com/legal/trademark>,
 <https://opensource.google.com/docs/casebook/trademarks>). So:
-- repo name that describes function, e.g. `bip-remote-camera`, not "Sony ..." first;
+- repo name: **BlueLink** (a function-style name; nothing Sony-branded in the title);
 - description: "Unofficial Bluetooth BIP Remote Camera client for the Sony DCR-PC300 Handycam (Windows + Android)";
 - keep the disclaimer from the README; don't use Sony logos.
 (General guidance, not legal advice; none of the sources addressed Sony specifically.)
 
 ## 5. Release steps
-1. `python tools/make_icons.py` (placeholder), then `DCR_PUBLIC=1 desktop/build_exe.sh` and a **release-signed** APK:
+1. `python tools/make_icons.py` (placeholder), then `BLUELINK_PUBLIC=1 desktop/build_exe.sh` and a **release-signed** APK:
    `keytool -genkeypair -v -keystore my-release.jks -alias release -keyalg RSA -keysize 2048 -validity 10000`
    (keep the key private and backed up - losing it blocks future updates), then
    `KEYSTORE=my-release.jks KS_PASS=... KEY_ALIAS=release android/build.sh`.
@@ -44,7 +44,7 @@ don't imply endorsement and say it's unofficial (see e.g. <https://opensource.fb
 3. Create the repo, push the source (`git init`, `git add .`, check `git status` shows no `local/`, `release/`, PDFs).
 4. Tag and attach binaries to a **Release** (GitHub docs:
    <https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository>):
-   `gh release create v1.0 release/DCR-PC300-Remote-public.exe release/DCR-Remote-public.apk release/SHA256SUMS.txt --title "v1.0" --notes "Unofficial client; see README for status and known limits."`
+   `gh release create v1.0 release/BlueLink-public.exe release/BlueLink-public.apk release/SHA256SUMS.txt --title "v1.0" --notes "Unofficial client; see README for status and known limits."`
 5. Expect Windows SmartScreen / antivirus warnings for an unsigned PyInstaller exe - say so in the release notes and
    publish the checksums. Android will warn about installing from outside the Play Store.
 6. Repo topics: `bluetooth`, `obex`, `bip`, `handycam`, `sony`, `camcorder`, `remote-camera`, `windows`, `android`, `reverse-engineering`.

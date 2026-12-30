@@ -7,12 +7,13 @@ This project's own code is MIT-licensed (see LICENSE). It uses:
 | Pillow | desktop | HPND (MIT-style) |
 | winrt-* Python projection packages | desktop | MIT |
 | PyInstaller | desktop build only | GPL-2.0-or-later **with a bootloader exception** that permits distributing the built exe under any license |
-| imageio-ffmpeg + the ffmpeg binary it downloads/bundles | desktop, **personal builds only** | wrapper: BSD-2-Clause; the bundled ffmpeg build is **GPLv3** (`--enable-gpl --enable-version3 --enable-libx264`) |
+| imageio-ffmpeg + the ffmpeg binary it bundles | desktop, **the released BlueLink.exe** | wrapper: BSD-2-Clause; the bundled ffmpeg build is **GPLv3** (`--enable-gpl --enable-version3 --enable-libx264`) |
 | Android SDK / platform `android.jar` | android build only | Android SDK license terms |
 
-The public desktop build (`DCR_PUBLIC=1 desktop/build_exe.sh`) does not bundle ffmpeg; it calls an ffmpeg
-you install yourself. Do not publish the "personal" exe unless you also comply with the GPL for the bundled ffmpeg
-(provide corresponding source / license text).
+The released `BlueLink.exe` bundles that GPLv3 ffmpeg build (used only to stitch frames into MP4 when filming). ffmpeg's
+source code and license are available from https://ffmpeg.org/ and https://www.gyan.dev/ffmpeg/builds/ ; ffmpeg runs as a separate
+program, BlueLink's own code remains MIT. Building from source without imageio-ffmpeg installed leaves ffmpeg out
+(it then uses an ffmpeg on your PATH).
 
 "Sony", "Handycam", "DCR-PC300", "CLIÉ" and "Memory Stick" are trademarks of their owners; "Bluetooth" is a trademark
 of Bluetooth SIG, Inc. They are used here only to say what this software works with. This project is not affiliated with

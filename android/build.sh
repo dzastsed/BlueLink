@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Android APK with the plain Android SDK command-line tools (no Gradle, nothing downloaded).
 #
-#   ./build.sh              personal build: uses ../local/ artwork + keystore if present
-#   DCR_PUBLIC=1 ./build.sh     public build: neutral placeholder icon only
+#   ./build.sh              uses ../local/ic_launcher_foreground.png if present (your own icon), else the placeholder
 #   KEYSTORE=... KS_PASS=... KEY_ALIAS=... ./build.sh   sign with your own release key
 #
 # Needs: Android SDK (platform + build-tools), a JDK 17+, Python 3 on PATH. Output: ../release/
@@ -16,11 +15,10 @@ JDK="${JAVA_HOME:-$(ls -d "/c/Program Files/Eclipse Adoptium/jdk-"* | sort -V | 
 JAVAC="$JDK/bin/javac"; JAVA="$JDK/bin/java"; KEYTOOL="$JDK/bin/keytool"
 EXE=""; [ -f "$BT/aapt2.exe" ] && EXE=".exe"
 
-VARIANT=public; [ -z "${DCR_PUBLIC:-}" ] && [ -f "$ROOT/local/ic_launcher_foreground.png" ] && VARIANT=personal
 OUT=build; rm -rf $OUT; mkdir -p $OUT/classes $OUT/res "$ROOT/release"
 
 cp -r res/. $OUT/res/
-[ "$VARIANT" = personal ] && cp "$ROOT/local/ic_launcher_foreground.png" $OUT/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+[ -f "$ROOT/local/ic_launcher_foreground.png" ] && cp "$ROOT/local/ic_launcher_foreground.png" $OUT/res/mipmap-xxxhdpi/ic_launcher_foreground.png
 
 "$BT/aapt2$EXE" compile --dir $OUT/res -o $OUT/res.zip
 "$BT/aapt2$EXE" link $OUT/res.zip --manifest AndroidManifest.xml -I "$JAR" --min-sdk-version 29 --target-sdk-version 34 \
@@ -39,9 +37,9 @@ if [ -n "${KEYSTORE:-}" ]; then   # your own release key
 else                              # throw-away debug key, kept out of git
     mkdir -p "$ROOT/local"; KS="$ROOT/local/debug.keystore"; PASS=android; ALIAS=debug
     [ -f "$KS" ] || "$KEYTOOL" -genkeypair -keystore "$KS" -storepass $PASS -keypass $PASS -alias $ALIAS \
-        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=DCR Remote Debug"
+        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=BlueLink Debug"
 fi
-DEST="$ROOT/release/DCR-Remote-$VARIANT.apk"
+DEST="$ROOT/release/BlueLink.apk"
 "$JAVA" --enable-native-access=ALL-UNNAMED -jar "$BT/lib/apksigner.jar" sign --ks "$KS" --ks-pass pass:"$PASS" --key-pass pass:"$PASS" \
     --ks-key-alias "$ALIAS" --v4-signing-enabled false --out "$DEST" $OUT/aligned.apk 2>/dev/null
 "$JAVA" --enable-native-access=ALL-UNNAMED -jar "$BT/lib/apksigner.jar" verify "$DEST" 2>/dev/null && echo "built + signature OK: $DEST"

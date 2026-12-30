@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Browse photos (Pictures/DCR-Remote) and videos (Movies/DCR-Remote) saved by this app. */
+/** Browse photos (Pictures/BlueLink) and videos (Movies/BlueLink) saved by this app (older DCR-Remote folders are shown too). */
 public class GalleryActivity extends Activity {
     private static final int COLS = 3;
 
@@ -123,7 +123,9 @@ public class GalleryActivity extends Activity {
     private void load() {
         new Thread(() -> {
             List<Item> list = new ArrayList<>();
+            query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/BlueLink", false, list);
             query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Pictures/DCR-Remote", false, list);
+            query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/BlueLink", true, list);
             query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/DCR-Remote", true, list);
             Collections.sort(list, (a, c) -> Long.compare(c.added, a.added));
             ui.post(() -> {

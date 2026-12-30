@@ -69,6 +69,13 @@ class Bip:
     def monitoring_image(self, store=False):
         return self.get("x-bt/img-monitoring", bytes([0x0A, 1, 1 if store else 0]))
 
+    def monitoring_ctl(self, cls, code, data=b'', store=False):
+        """GetMonitoringImage plus Sony's vendor OBEX header 0x7F = [class, code, data...]
+        (byte-sequence header, 2-byte length; from RemoteCam 1.x code). class 0x10 = key event, 0x11 = control."""
+        v = bytes([cls, code]) + data
+        return self.get("x-bt/img-monitoring", bytes([0x0A, 1, 1 if store else 0]),
+                        b'\x7f' + struct.pack('>H', 3 + len(v)) + v)
+
     @staticmethod
     def handle_str(h):
         return h.decode('utf-16-be', 'ignore').rstrip('\0') if h else ''

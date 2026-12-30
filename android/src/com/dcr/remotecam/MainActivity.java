@@ -26,6 +26,7 @@ import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
@@ -50,6 +51,30 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean running, wantShot, wantRecStart, wantRecStop;
     private Thread worker;
+    private final java.util.concurrent.ConcurrentLinkedQueue<Integer> keys = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.List<android.view.View> ptzViews = new java.util.ArrayList<>();
+    // Fixed key codes (the camcorder ignores the speed part of the code, see docs/PROTOCOL.md)
+    static final int ZOOM_T = 0x84, ZOOM_W = 0x8C, ZOOM_STOP = 0x88, PAN_L = 0x94, PAN_R = 0x9C, PAN_STOP = 0x98,
+                     TILT_U = 0xA4, TILT_D = 0xAC, TILT_STOP = 0xA8, CENTRE = 0xB0, TAPE = 0x10;
+    private View arrowRow, joystickRow;
+    private CheckBox confirmTape;
+    private void applyJoystick(boolean on) {
+        arrowRow.setVisibility(on ? View.GONE : View.VISIBLE);
+        joystickRow.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    /** A button that sends go() when pressed and stop when released (zoom/pan/tilt keep moving until stopped). */
+    @SuppressLint("ClickableViewAccessibility")
+    private Button holdButton(String t, int go, int stop) {
+        Button b = smallButton(t); b.setEnabled(false); ptzViews.add(b);
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) { keys.add(go); v.setPressed(true); return true; }
+            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { keys.add(stop); v.setPressed(false); return true; }
+            return true;
+        });
+        return b;
+    }
     private SharedPreferences prefs;
 
     private Button smallButton(String t) {
@@ -116,6 +141,60 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, dp(52), 1f); pp.leftMargin = dp(6);
         row2.addView(filmBtn, fp); row2.addView(photoBtn, pp);
         root.addView(row2, new LinearLayout.LayoutParams(-1, -2));
+
+        // camcorder controls: zoom, pan/tilt (arrows or joystick), centre, tape (Sony key codes, see docs/PROTOCOL.md)
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        LinearLayout ptzRow = new LinearLayout(this); ptzRow.setOrientation(LinearLayout.HORIZONTAL);
+        ptzRow.addView(holdButton("W", ZOOM_W, ZOOM_STOP), bp);
+        ptzRow.addView(holdButton("T", ZOOM_T, ZOOM_STOP), bp);
+        LinearLayout arrows = new LinearLayout(this); arrows.setOrientation(LinearLayout.HORIZONTAL);
+        arrows.addView(holdButton("\u25C4", PAN_L, PAN_STOP), bp);
+        arrows.addView(holdButton("\u25B2", TILT_U, TILT_STOP), bp);
+        arrows.addView(holdButton("\u25BC", TILT_D, TILT_STOP), bp);
+        arrows.addView(holdButton("\u25BA", PAN_R, PAN_STOP), bp);
+        arrowRow = arrows;
+        ptzRow.addView(arrows, new LinearLayout.LayoutParams(0, -2, 4f));
+        Button centre = smallButton("\u25CF"); centre.setEnabled(false); ptzViews.add(centre);
+        centre.setOnClickListener(v -> keys.add(CENTRE)); ptzRow.addView(centre, bp);
+        root.addView(ptzRow, new LinearLayout.LayoutParams(-1, -2));
+
+        Joystick stick = new Joystick(this);
+        stick.setOnDir((dx, dy) -> {
+            if (!running) return;
+            if (dx != stick.lastDx) keys.add(dx == 0 ? PAN_STOP : (dx < 0 ? PAN_L : PAN_R));
+            if (dy != stick.lastDy) keys.add(dy == 0 ? TILT_STOP : (dy < 0 ? TILT_U : TILT_D));
+        });
+        LinearLayout joyBoxRow = new LinearLayout(this); joyBoxRow.setOrientation(LinearLayout.HORIZONTAL);
+        joyBoxRow.setGravity(Gravity.CENTER); joyBoxRow.setVisibility(View.GONE);
+        joyBoxRow.addView(stick, new LinearLayout.LayoutParams(dp(140), dp(140)));
+        Button resetPt = smallButton("Reset P/T"); resetPt.setEnabled(false); ptzViews.add(resetPt);
+        resetPt.setOnClickListener(v -> keys.add(CENTRE));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-2, dp(46)); rp.leftMargin = dp(14);
+        joyBoxRow.addView(resetPt, rp);
+        joystickRow = joyBoxRow;
+        LinearLayout.LayoutParams jp = new LinearLayout.LayoutParams(-1, -2); jp.topMargin = dp(4);
+        root.addView(joyBoxRow, jp);
+
+        LinearLayout optRow = new LinearLayout(this); optRow.setOrientation(LinearLayout.HORIZONTAL);
+        optRow.setGravity(Gravity.CENTER_VERTICAL);
+        CheckBox joyBox = new CheckBox(this); joyBox.setText("Joystick");
+        joyBox.setChecked(prefs.getBoolean("joystick", false));
+        joyBox.setOnCheckedChangeListener((v, on) -> { prefs.edit().putBoolean("joystick", on).apply(); applyJoystick(on); });
+        optRow.addView(joyBox, new LinearLayout.LayoutParams(0, -2, 1f));
+        confirmTape = new CheckBox(this); confirmTape.setText("Ask before tape REC");
+        confirmTape.setChecked(prefs.getBoolean("confirm_tape", true));
+        confirmTape.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean("confirm_tape", on).apply());
+        optRow.addView(confirmTape, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button tape = smallButton("Tape REC/STOP"); tape.setEnabled(false); ptzViews.add(tape);
+        tape.setOnClickListener(v -> {
+            if (!confirmTape.isChecked()) { keys.add(TAPE); return; }
+            new android.app.AlertDialog.Builder(this).setTitle("Tape")
+                .setMessage("Start or stop tape recording on the camcorder?")
+                .setPositiveButton("Yes", (d, w) -> keys.add(TAPE)).setNegativeButton("Cancel", null).show();
+        });
+        optRow.addView(tape, smallParams());
+        root.addView(optRow, new LinearLayout.LayoutParams(-1, -2));
+        applyJoystick(joyBox.isChecked());
 
         Button galleryBtn = new Button(this); galleryBtn.setText("Gallery");
         galleryBtn.setOnClickListener(v -> startActivity(new Intent(this, GalleryActivity.class)));
@@ -210,10 +289,13 @@ public class MainActivity extends Activity {
         BipClient c = null; Mp4Recorder rec = null;
         try {
             c = BipClient.open(dev);
-            ui.post(() -> { filmBtn.setEnabled(true); photoBtn.setEnabled(true); });
+            ui.post(() -> { filmBtn.setEnabled(true); photoBtn.setEnabled(true); for (View v : ptzViews) v.setEnabled(true); });
+            try { c.monitoringCtl(0x11, 0x01, null); c.monitoringCtl(0x11, 0x02, new byte[]{0x10, (byte) 0x80, (byte) 0x90, (byte) 0xA0}); }
+            catch (Exception ignore) { }   // handshake; harmless if a camcorder ignores it
             long t0 = System.currentTimeMillis(); int n = 0;
             while (running) {
-                BipClient.Result r = c.monitoringImage(false);
+                Integer key = keys.poll();
+                BipClient.Result r = key != null ? c.monitoringCtl(0x10, key, null) : c.monitoringImage(false);
                 final Bitmap bmp = BitmapFactory.decodeByteArray(r.body, 0, r.body.length);
                 if (bmp == null) continue;
                 n++;
@@ -240,8 +322,9 @@ public class MainActivity extends Activity {
         } finally {
             if (rec != null) say(finishRecording(rec));
             if (c != null) c.close();
-            running = false; wantShot = wantRecStart = wantRecStop = false;
+            running = false; wantShot = wantRecStart = wantRecStop = false; keys.clear();
             ui.post(() -> {
+                for (View v : ptzViews) v.setEnabled(false);
                 connectBtn.setText("Connect"); connectBtn.setEnabled(true); spinner.setEnabled(true);
                 filmBtn.setText("● Start filming"); filmBtn.setEnabled(false); photoBtn.setEnabled(false);
             });
@@ -249,7 +332,7 @@ public class MainActivity extends Activity {
     }
 
     private String finishRecording(Mp4Recorder rec) {
-        return rec.finish() ? "Saved video: Movies/DCR-Remote/" + rec.name : "Filming stopped (too few frames for a video).";
+        return rec.finish() ? "Saved video: Movies/BlueLink/" + rec.name : "Filming stopped (too few frames for a video).";
     }
 
     // ---- photos ----
@@ -259,7 +342,7 @@ public class MainActivity extends Activity {
         ContentValues cv = new ContentValues();
         cv.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-        cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/DCR-Remote");
+        cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BlueLink");
         cv.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
         if (u == null) throw new IOException("cannot create image file");
@@ -269,18 +352,54 @@ public class MainActivity extends Activity {
     }
 
     private String takePhoto(BipClient c, byte[] frame) {
-        String base = "DCR_" + stamp();
+        String base = "BlueLink_" + stamp();
         String msg;
-        try { saveJpeg(base + "_preview.jpg", frame); msg = "Photo saved: Pictures/DCR-Remote/" + base + "_preview.jpg (preview size)"; }
+        try { saveJpeg(base + "_preview.jpg", frame); msg = "Photo saved: Pictures/BlueLink/" + base + "_preview.jpg (preview size)"; }
         catch (IOException e) { return "Could not save photo: " + e.getMessage(); }
         try {   // also store on the camcorder's Memory Stick and pull it back full-size
             BipClient.Result r = c.monitoringImage(true);
             String h = BipClient.handleString(r.headers.get(0x30));
             if (!h.isEmpty()) {
-                try { saveJpeg(base + "_full.jpg", c.getImage(h, "640*480")); msg = "Photo saved: Pictures/DCR-Remote/" + base + "_full.jpg"; }
+                try { saveJpeg(base + "_full.jpg", c.getImage(h, "640*480")); msg = "Photo saved: Pictures/BlueLink/" + base + "_full.jpg"; }
                 catch (IOException e) { msg += " | camcorder stored it (handle " + h + "), download failed: " + e.getMessage(); }
             } else msg += " | camcorder stored it";
         } catch (IOException e) { msg += " | camcorder store failed: " + e.getMessage(); }
         return msg;
+    }
+
+    /** Round on-screen stick: reports -1/0/+1 per axis (x: left/right, y: up/down) when the direction changes. */
+    static class Joystick extends View {
+        interface Dir { void on(int dx, int dy); }
+        private Dir cb; int lastDx, lastDy; private float kx, ky;
+        private final android.graphics.Paint ring = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint knob = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        Joystick(android.content.Context c) {
+            super(c);
+            ring.setStyle(android.graphics.Paint.Style.STROKE); ring.setStrokeWidth(4); ring.setColor(0x88888888);
+            knob.setColor(0xCC3D8BFF);
+        }
+        void setOnDir(Dir d) { cb = d; }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - 4;
+            c.drawCircle(cx, cy, r, ring);
+            c.drawCircle(cx + kx, cy + ky, r * 0.28f, knob);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) - 4;
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                kx = ky = 0; push(0, 0); invalidate(); return true;
+            }
+            float x = e.getX() - cx, y = e.getY() - cy, d = (float) Math.hypot(x, y), lim = r * 0.72f;
+            if (d > lim) { x *= lim / d; y *= lim / d; }
+            kx = x; ky = y;
+            float dead = r * 0.30f;
+            push(x < -dead ? -1 : x > dead ? 1 : 0, y < -dead ? -1 : y > dead ? 1 : 0);
+            invalidate(); return true;
+        }
+        private void push(int dx, int dy) {
+            if (cb != null && (dx != lastDx || dy != lastDy)) cb.on(dx, dy);
+            lastDx = dx; lastDy = dy;
+        }
     }
 }

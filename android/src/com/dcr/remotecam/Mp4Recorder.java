@@ -22,7 +22,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Encodes live-view frames straight into an H.264 MP4 in Movies/DCR-Remote (timestamps = real arrival time). */
+/** Encodes live-view frames straight into an H.264 MP4 in Movies/BlueLink (timestamps = real arrival time). */
 public class Mp4Recorder {
     private final ContentResolver resolver;
     private final Uri uri;
@@ -39,11 +39,11 @@ public class Mp4Recorder {
 
     public Mp4Recorder(Context ctx, int w, int h) throws IOException {
         resolver = ctx.getContentResolver();
-        name = "DCR_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
+        name = "BlueLink_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
         ContentValues cv = new ContentValues();
         cv.put(MediaStore.Video.Media.DISPLAY_NAME, name);
         cv.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-        cv.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/DCR-Remote");
+        cv.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/BlueLink");
         cv.put(MediaStore.Video.Media.IS_PENDING, 1);
         uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv);
         if (uri == null) throw new IOException("Cannot create video file");

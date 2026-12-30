@@ -198,6 +198,17 @@ public class BipClient implements Closeable {
         return get("x-bt/img-monitoring", new byte[]{0x0A, 1, (byte) (store ? 1 : 0)}, null);
     }
 
+    /** GetMonitoringImage plus Sony's vendor OBEX header 0x7F = [class, code, data...] (see docs/PROTOCOL.md).
+     *  class 0x10 = key event (zoom/pan/tilt/tape), 0x11 = control handshake. */
+    public Result monitoringCtl(int cls, int code, byte[] data) throws IOException {
+        int dl = data == null ? 0 : data.length;
+        byte[] h = new byte[3 + 2 + dl];
+        h[0] = 0x7F; h[1] = (byte) ((h.length >> 8) & 0xFF); h[2] = (byte) (h.length & 0xFF);
+        h[3] = (byte) cls; h[4] = (byte) code;
+        if (dl > 0) System.arraycopy(data, 0, h, 5, dl);
+        return get("x-bt/img-monitoring", new byte[]{0x0A, 1, 0}, h);
+    }
+
     public static String handleString(byte[] h) {
         if (h == null) return "";
         String s = new String(h, StandardCharsets.UTF_16BE);

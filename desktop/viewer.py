@@ -2,8 +2,8 @@
 Output goes to a 'captures' folder next to this program:
   video_<time>/000001.jpg ... + video_<time>.mp4      photos/photo_<time>*.jpg
 """
-import io, json, os, subprocess, sys, threading, time, datetime, tkinter as tk
-from tkinter import ttk
+import queue, io, json, os, subprocess, sys, threading, time, datetime, tkinter as tk
+from tkinter import ttk, messagebox
 from PIL import Image, ImageTk
 import bip, btscan, gallery
 
@@ -48,7 +48,7 @@ def make_mp4(folder, fps, delete_frames, report):
 
 class App:
     def __init__(self, root):
-        self.root = root; root.title("Bluetooth Remote Camera")
+        self.root = root; root.title("BlueLink")
         try: self.icon = tk.PhotoImage(file=resource("icon.png")); root.iconphoto(True, self.icon)
         except Exception: pass
         self.conf = load_conf(); self.devs = []
@@ -67,10 +67,66 @@ class App:
         tk.Button(bar, text="Gallery", command=lambda: gallery.open_gallery(self.root, BASE)).pack(side="left", padx=4)
         self.del_frames = tk.BooleanVar(value=False)
         tk.Checkbutton(bar, text="delete frames after MP4", variable=self.del_frames).pack(side="left", padx=8)
+        self.ctlq = queue.Queue()
+        pt = tk.LabelFrame(root, text="Camcorder controls (zoom, pan/tilt, tape)"); pt.pack(pady=4)
+        def hold(btn, go, stop):
+            btn.bind("<ButtonPress-1>", lambda e: self.send_key(go)); btn.bind("<ButtonRelease-1>", lambda e: self.send_key(stop))
+            return btn
+        # fixed key codes (the camcorder ignores the speed part), see docs/PROTOCOL.md
+        self.arrows = tk.Frame(pt); self.arrows.pack(side="left", padx=8, pady=4)
+        hold(tk.Button(self.arrows, text="\u25B2", width=3), 0xA4, 0xA8).grid(row=0, column=1)
+        hold(tk.Button(self.arrows, text="\u25C4", width=3), 0x94, 0x98).grid(row=1, column=0)
+        tk.Button(self.arrows, text="\u25CF", width=3, command=lambda: self.send_key(0xB0)).grid(row=1, column=1)
+        hold(tk.Button(self.arrows, text="\u25BA", width=3), 0x9C, 0x98).grid(row=1, column=2)
+        hold(tk.Button(self.arrows, text="\u25BC", width=3), 0xAC, 0xA8).grid(row=2, column=1)
+        self.stickbox = tk.Frame(pt)
+        self.stick = tk.Canvas(self.stickbox, width=110, height=110, highlightthickness=0); self.sd = (0, 0)
+        self.stick.pack()
+        tk.Button(self.stickbox, text="Reset P/T", command=lambda: self.send_key(0xB0)).pack(pady=(2, 0))
+        self.stick.create_oval(5, 5, 105, 105, outline="#888", width=2); self.knob = self.stick.create_oval(42, 42, 68, 68, fill="#3d8bff", outline="")
+        for ev in ("<ButtonPress-1>", "<B1-Motion>"): self.stick.bind(ev, self.stick_move)
+        self.stick.bind("<ButtonRelease-1>", self.stick_release)
+        zf = self.zf = tk.Frame(pt); zf.pack(side="left", padx=8)
+        hold(tk.Button(zf, text="Zoom T +", width=9), 0x84, 0x88).pack(pady=2)
+        hold(tk.Button(zf, text="Zoom W \u2212", width=9), 0x8C, 0x88).pack(pady=2)
+        of = tk.Frame(pt); of.pack(side="left", padx=8)
+        self.joy_var = tk.BooleanVar(value=self.conf.get("joystick", False))
+        tk.Checkbutton(of, text="Joystick", variable=self.joy_var, command=self.apply_joy).pack(anchor="w")
+        self.confirm_var = tk.BooleanVar(value=self.conf.get("confirm_tape", True))
+        tk.Checkbutton(of, text="Ask before tape REC", variable=self.confirm_var, command=self.save_opts).pack(anchor="w")
+        self.tape_btn = tk.Button(of, text="Tape REC/STOP", command=self.tape, state="disabled"); self.tape_btn.pack(pady=2)
+        self.apply_joy()
         self.want_shot = False; self.running = False; self.thread = None; self.hold = 0
         self.recording = False; self.rec_dir = None; self.rec_n = 0; self.rec_t0 = 0
         root.protocol("WM_DELETE_WINDOW", self.quit)
         self.scan()
+
+    # ---- camcorder control (Sony vendor header 0x7F, see docs/PROTOCOL.md) ----
+    def send_key(self, code):
+        if self.running: self.ctlq.put((0x10, code))
+    def tape(self):
+        if not self.confirm_var.get() or messagebox.askyesno("Tape", "Toggle tape recording on the camcorder (start or stop)?"): self.send_key(0x10)
+    def save_opts(self):
+        self.conf["joystick"] = self.joy_var.get(); self.conf["confirm_tape"] = self.confirm_var.get(); save_conf(self.conf)
+    def apply_joy(self):
+        on = self.joy_var.get()
+        if on: self.arrows.pack_forget(); self.stickbox.pack(side="left", padx=8, pady=4, before=self.zf)
+        else: self.stickbox.pack_forget(); self.arrows.pack(side="left", padx=8, pady=4, before=self.zf)
+        self.save_opts()
+    def stick_move(self, e):
+        x, y = e.x - 55, e.y - 55; d = (x * x + y * y) ** 0.5; lim = 38
+        if d > lim: x, y = x * lim / d, y * lim / d
+        self.stick.coords(self.knob, 55 + x - 13, 55 + y - 13, 55 + x + 13, 55 + y + 13)
+        dead = 17; dx = -1 if x < -dead else 1 if x > dead else 0; dy = -1 if y < -dead else 1 if y > dead else 0
+        if (dx, dy) != self.sd:  # on any change send both axes, so a diagonal always sends pan + tilt together
+            self.send_key(0x98 if dx == 0 else (0x94 if dx < 0 else 0x9C))
+            self.send_key(0xA8 if dy == 0 else (0xA4 if dy < 0 else 0xAC))
+        self.sd = (dx, dy)
+    def stick_release(self, e):
+        self.stick.coords(self.knob, 42, 42, 68, 68)
+        if self.sd[0]: self.send_key(0x98)
+        if self.sd[1]: self.send_key(0xA8)
+        self.sd = (0, 0)
 
     # ---- device list ----
     def note(self, m): self.status.config(text=m)
@@ -106,7 +162,7 @@ class App:
     def ended(self):
         self.stop_rec(); self.running = False
         self.conn_btn.config(text="Connect", state="normal"); self.combo.config(state="readonly")
-        self.rec_btn.config(state="disabled"); self.shot_btn.config(state="disabled")
+        self.rec_btn.config(state="disabled"); self.shot_btn.config(state="disabled"); self.tape_btn.config(state="disabled")
     def quit(self):
         self.running = False
         if self.thread: self.thread.join(timeout=3)
@@ -161,9 +217,14 @@ class App:
             ch = btscan.find_imaging_channel(dev["id"])
             if ch is None: raise RuntimeError("no BIP imaging service found - is the camcorder in remote camera mode?")
             c = bip.Bip(dev["addr"], ch); n = 0; t0 = time.time()
-            self.root.after(0, lambda: (self.rec_btn.config(state="normal"), self.shot_btn.config(state="normal")))
+            self.root.after(0, lambda: (self.rec_btn.config(state="normal"), self.shot_btn.config(state="normal"), self.tape_btn.config(state="normal")))
+            try:  # Sony control handshake; harmless if a camcorder ignores it
+                c.monitoring_ctl(0x11, 0x01); c.monitoring_ctl(0x11, 0x02, bytes([0x10, 0x80, 0x90, 0xA0]))
+            except Exception: pass
             while self.running:
-                data, _ = c.monitoring_image(); n += 1
+                try: cls, code = self.ctlq.get_nowait(); data, _ = c.monitoring_ctl(cls, code)
+                except queue.Empty: data, _ = c.monitoring_image()
+                n += 1
                 fps = n / (time.time() - t0)
                 msg = "%.1f fps" % fps
                 if self.recording:
